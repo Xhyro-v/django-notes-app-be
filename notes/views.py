@@ -1,0 +1,64 @@
+from django.shortcuts import render
+from django.http import Http404
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework import status
+from notes.serializers import NoteSerializer
+from .models import Note
+from rest_framework.reverse import reverse
+ 
+class NoteList(APIView):
+    def post(self, request):
+        note = NoteSerializer(data=request.data, context={'request': request})
+        if note.is_valid(raise_exception=True):
+            note.save()
+            return Response(note.data, status=status.HTTP_201_CREATED)
+ 
+        return Response(note.errors, status=status.HTTP_400_BAD_REQUEST)
+ 
+    def get(self, request):
+        notes = Note.objects.all()
+        serializer = NoteSerializer(notes, many=True, context={'request': request})  
+        return Response({
+            "notes": serializer.data
+        }, status=status.HTTP_200_OK)
+
+class NoteDetail(APIView):
+    def get_object(self, pk):
+        try:
+            return Note.objects.get(pk=pk)
+        except Note.DoesNotExist:
+            raise Http404
+
+    def get(self, request, pk):
+        note = self.get_object(pk)
+        serializer = NoteSerializer(note)
+        return Response(serializer.data)
+
+    def get__links(self, obj):
+        request = self.context.get('request')
+        return [
+              {
+                  "rel": "self",
+                  "href": reverse('note-list', request=request),
+                  "action": "POST",
+                  "types": ["application/json"]
+              },
+              {
+                  "rel": "self",
+                  "href": reverse('note-detail', kwargs={'pk': obj.pk}, request=request),
+                  "action": "GET",
+                  "types": ["application/json"]
+              },
+              {
+                  "rel": "self",
+                  "href": reverse('note-detail', kwargs={'pk': obj.pk}, request=request),
+                  "action": "PUT",
+                  "types": ["application/json"]
+              }
+            ]
+  
+    def delete(self, request, pk):
+        note = self.get_object(pk)
+        note.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
